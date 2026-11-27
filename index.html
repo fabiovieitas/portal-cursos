@@ -2694,12 +2694,9 @@
 
             <div class="auth-error" id="authErrorMsg"></div>
 
-            <div class="auth-field">
-                <label>Selecione o seu Usuário:</label>
-                <input type="hidden" id="authSelectUser" value="fabio">
-                <div id="authUsersGrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px;">
-                    <!-- Cards de Usuários renderizados via JS -->
-                </div>
+<div class="auth-field">
+                <label for="authInputUser">Usuário / Login:</label>
+                <input type="text" id="authInputUser" placeholder="Digite seu usuário..." tabindex="0" autocomplete="username" autocapitalize="none" spellcheck="false">
             </div>
 
             <div class="auth-field">
@@ -3001,83 +2998,27 @@
         // 7. Instância Global de Contas
         let userAccounts = getStoredAccounts();
 
-        // 8. Renderizar Seleção de Usuário no Login
-        function renderAuthUserSelect() {
-            const grid = document.getElementById('authUsersGrid');
-            const select = document.getElementById('authSelectUser');
-            let selectedId = select?.value;
-            if (!userAccounts[selectedId]) {
-                const firstId = Object.keys(userAccounts)[0];
-                selectedId = firstId;
-                if (select) select.value = firstId;
-            }
-            grid.innerHTML = '';
-            Object.values(userAccounts).forEach(u => {
-                const card = document.createElement('div');
-                card.style.border = u.id === selectedId ? '2px solid #60a5fa' : '1px solid rgba(255,255,255,0.12)';
-                card.style.background = u.id === selectedId ? 'rgba(59,130,246,0.25)' : '#0f172a';
-                card.style.boxShadow = u.id === selectedId ? '0 0 15px rgba(96,165,250,0.35)' : 'none';
-                card.style.borderRadius = '8px';
-                card.style.padding = '12px';
-                card.style.margin = '8px';
-                card.style.color = '#ffffff';
-                card.style.cursor = 'pointer';
-                card.onclick = () => selectAuthUser(u.id);
+        // 8. Login com Digitação Manual de Usuário e Senha
+        function renderAuthUserSelect() {}
 
-                const title = document.createElement('h3');
-                title.textContent = u.name;
-                title.style.margin = '0 0 4px 0';
-                title.style.fontSize = '1.1rem';
-                card.appendChild(title);
+        function selectAuthUser(userId) {}
 
-                const subtitle = document.createElement('p');
-                subtitle.textContent = u.id;
-                subtitle.style.margin = '0';
-                subtitle.style.color = '#94a3b8';
-                card.appendChild(subtitle);
-
-                if (u.isBlocked) {
-                    const tag = document.createElement('span');
-                    tag.textContent = ' [Bloqueado]';
-                    tag.style.color = '#fca5a5';
-                    card.appendChild(tag);
-                }
-
-                grid.appendChild(card);
-            });
-        }
-
-        // 9. Selecionar Usuário no Login
-        function selectAuthUser(userId) {
-            const input = document.getElementById('authSelectUser');
-            if (input) {
-                input.value = userId;
-            }
-            renderAuthUserSelect();
-            const passInput = document.getElementById('authInputPassword');
-            if (passInput) {
-                passInput.focus();
-            }
-        }
-
-        // 10. Verificar Sessão de Autenticação
         function checkAuthSession() {
             const savedSession = localStorage.getItem('itk_auth_session_user') || sessionStorage.getItem('itk_auth_session_user');
-            const overlay = document.getElementById('authGateOverlay');
-
+            
             if (savedSession && userAccounts[savedSession] && !userAccounts[savedSession].isBlocked) {
-                if (overlay) overlay.style.display = 'none';
+                document.getElementById('authGateOverlay').style.display = 'none';
                 activeProfile = savedSession;
-                try {
-                    localStorage.setItem('itk_active_profile_v4', activeProfile);
-                } catch (e) {}
-                if (typeof setProfile === 'function') setProfile(activeProfile);
+                localStorage.setItem('itk_active_profile_v4', savedSession);
+                setProfile(activeProfile);
                 updateAdminButtonVisibility();
                 applyCourseVisibilityFilter();
                 return true;
             } else {
-                if (overlay) overlay.style.display = 'flex';
-                renderAuthUserSelect();
+                document.getElementById('authGateOverlay').style.display = 'flex';
+                document.getElementById('authInputUser').value = '';
+                document.getElementById('authInputPassword').value = '';
+                document.getElementById('authInputUser').focus();
                 return false;
             }
         }
@@ -3131,70 +3072,54 @@
 
         // 13. Executar Login
         async function doLogin() {
-            const userId = document.getElementById('authSelectUser')?.value;
-            const plainPass = document.getElementById('authInputPassword')?.value;
-            const rememberMe = document.getElementById('authRememberMe')?.checked;
-            const errorMsg = document.getElementById('authErrorMsg');
+        const errEl = document.getElementById('authErrorMsg');
+        const userEl = document.getElementById('authInputUser');
+        const passEl = document.getElementById('authInputPassword');
+        const rememberEl = document.getElementById('authRememberMe');
+        const overlayEl = document.getElementById('authGateOverlay');
 
-            if (!userId || !plainPass) {
-                if (errorMsg) {
-                    errorMsg.textContent = 'Selecione um usuário e digite a senha.';
-                    errorMsg.style.display = 'block';
-                }
+        const userId = (userEl?.value || '').trim().toLowerCase().replace(/\s+/g, '_');
+        const plainPass = (passEl?.value || '').trim();
+
+        if (!userId || !plainPass) {
+                errEl.textContent = 'Digite seu usuário e senha de acesso.';
+                errEl.style.display = 'block';
                 return;
-            }
-
-            const user = userAccounts[userId];
-            if (!user) {
-                if (errorMsg) {
-                    errorMsg.textContent = 'Usuário não encontrado.';
-                    errorMsg.style.display = 'block';
-                }
-                return;
-            }
-
-            if (user.isBlocked) {
-                if (errorMsg) {
-                    errorMsg.textContent = 'Conta bloqueada. Contate o administrador.';
-                    errorMsg.style.display = 'block';
-                }
-                return;
-            }
-
-            const hash = await sha256Hex(plainPass);
-            if (hash !== user.passHash) {
-                if (errorMsg) {
-                    errorMsg.textContent = 'Senha incorreta.';
-                    errorMsg.style.display = 'block';
-                }
-                return;
-            }
-
-            // Sucesso
-            if (errorMsg) {
-                errorMsg.style.display = 'none';
-                errorMsg.textContent = '';
-            }
-
-            const storage = rememberMe ? localStorage : sessionStorage;
-            storage.setItem('itk_auth_session_user', userId);
-
-            const overlay = document.getElementById('authGateOverlay');
-            if (overlay) overlay.style.display = 'none';
-
-            activeProfile = userId;
-            try {
-                localStorage.setItem('itk_active_profile_v4', activeProfile);
-            } catch (e) {}
-
-            if (typeof setProfile === 'function') setProfile(activeProfile);
-            updateAdminButtonVisibility();
-            applyCourseVisibilityFilter();
-
-            if (typeof fetchCloudState === 'function') {
-                fetchCloudState();
-            }
         }
+
+        const user = userAccounts[userId];
+
+        if (user && user.isBlocked) {
+                errEl.textContent = 'Conta bloqueada. Contate o administrador.';
+                errEl.style.display = 'block';
+                return;
+        }
+
+        const hash = await sha256Hex(plainPass);
+
+        if (!user || hash !== user.passHash) {
+                errEl.textContent = 'Usuário ou senha incorretos.';
+                errEl.style.display = 'block';
+                return;
+        }
+
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+        userEl.value = '';
+        passEl.value = '';
+
+        const storage = rememberEl?.checked ? localStorage : sessionStorage;
+        storage.setItem('itk_auth_session_user', userId);
+
+        overlayEl.style.display = 'none';
+        activeProfile = userId;
+        localStorage.setItem('itk_active_profile_v4', userId);
+
+        setProfile(activeProfile);
+        updateAdminButtonVisibility();
+        applyCourseVisibilityFilter();
+        fetchCloudState();
+}
 
         // 14. Executar Logout
         function doLogout() {
@@ -5082,6 +5007,16 @@ function mergeCloudAccounts(cloudPayload) {
         const notesInp = document.getElementById('lessonNotesInput');
         if (notesInp) notesInp.addEventListener('input', handleNotesInput);
 
+        const authUserInp = document.getElementById('authInputUser');
+        if (authUserInp) {
+            authUserInp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const passInp = document.getElementById('authInputPassword');
+                    if (passInp && !passInp.value) passInp.focus();
+                    else doLogin();
+                }
+            });
+        }
         document.getElementById('btnAuthLogin').addEventListener('click', doLogin);
         document.getElementById('authInputPassword').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') doLogin();

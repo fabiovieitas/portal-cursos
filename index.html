@@ -2300,24 +2300,6 @@
         
         
 
-        <section class="ranking-section" id="rankingSection">
-            <div class="ranking-header">
-                <div class="ranking-title-group">
-                    <h3>🏆 Campeonato ITK: Disputa dos Alunos</h3>
-                    <p>Ganhe +100 XP por aula concluída e +20 XP por dia consecutivo de estudo!</p>
-                </div>
-                <div class="ranking-user-stats-pill">
-                    <span class="level-badge" id="myLevelBadge">Nível 1 - Iniciante</span>
-                    <span class="xp-counter">⚡ <span id="myTotalXpCounter">0</span> XP</span>
-                    <span style="color: var(--accent-cyan); font-weight: 700;" id="myRankPos">Posição: #1</span>
-                </div>
-            </div>
-
-            <div class="ranking-podium-grid" id="rankingPodiumContainer">
-                <!-- Cards de classificação gerados via JS dinamicamente -->
-            </div>
-        </section>
-
         <div class="courses-grid-3col">
             
             <!-- Coluna 1: Espanhol 2.0 -->
@@ -2970,49 +2952,37 @@
 
         // 5. Carregar Contas do LocalStorage
         function getStoredAccounts() {
-            let stored = {};
-            try {
-                const storedStr = localStorage.getItem('itk_user_accounts_v1');
-                if (storedStr) {
-                    stored = JSON.parse(storedStr);
+        const storedStr = localStorage.getItem('itk_user_accounts_v1');
+        const stored = storedStr ? JSON.parse(storedStr) : {};
+        const res = { ...DEFAULT_ACCOUNTS, ...stored };
+        deletedAccountIds.forEach(id => {
+                if (id !== 'fabio' && res[id]) {
+                        delete res[id];
                 }
-            } catch (e) {
-                console.error('Erro ao carregar contas:', e);
-            }
-
-            const res = { ...DEFAULT_ACCOUNTS, ...stored };
-
-            // Garante campos obrigatórios
-            for (const key in res) {
-                if (!Array.isArray(res[key].allowedCourses)) {
-                    res[key].allowedCourses = [];
+        });
+        Object.values(res).forEach(acc => {
+                if (!Array.isArray(acc.allowedCourses)) {
+                        acc.allowedCourses = [];
                 }
-                if (typeof res[key].isBlocked !== 'boolean') {
-                    res[key].isBlocked = false;
+                if (typeof acc.isBlocked !== 'boolean') {
+                        acc.isBlocked = false;
                 }
-            }
-
-            // Verificação de Reset de Admin
-            if (localStorage.getItem('itk_admin_reset_v2_done') !== 'true') {
+        });
+        if (localStorage.getItem('itk_admin_reset_v2_done') !== 'true') {
                 res.fabio = {
-                    ...DEFAULT_ACCOUNTS.fabio,
-                    passHash: ADMIN_DEFAULT_PASS_HASH,
-                    adminResetVersion: ADMIN_RESET_VERSION,
-                    updatedAt: Date.now(),
-                    isAdmin: true,
-                    isBlocked: false,
-                    allowedCourses: ['espanhol', 'grego', 'hebraico']
+                        ...DEFAULT_ACCOUNTS.fabio,
+                        passHash: ADMIN_DEFAULT_PASS_HASH,
+                        adminResetVersion: ADMIN_RESET_VERSION,
+                        updatedAt: Date.now(),
+                        isAdmin: true,
+                        isBlocked: false,
+                        allowedCourses: ['espanhol', 'grego', 'hebraico']
                 };
-                try {
-                    localStorage.setItem('itk_user_accounts_v1', JSON.stringify(res));
-                    localStorage.setItem('itk_admin_reset_v2_done', 'true');
-                } catch (e) {
-                    console.error('Erro ao salvar reset de admin:', e);
-                }
-            }
-
-            return res;
+                localStorage.setItem('itk_user_accounts_v1', JSON.stringify(res));
+                localStorage.setItem('itk_admin_reset_v2_done', 'true');
         }
+        return res;
+}
 
         // 6. Salvar Contas
         function saveStoredAccounts(accounts, syncCloud = true) {
@@ -3305,25 +3275,46 @@
 
         // 16. Renderizar Lista de Perfis no Modal
         function renderModalProfiles() {
-            const container = document.getElementById('modalProfilesListContainer');
-            container.innerHTML = '';
-            Object.values(userAccounts).forEach(u => {
+        const container = document.getElementById('modalProfilesListContainer');
+        if (!container) return;
+        container.innerHTML = '';
+        const isAdminViewing = !!userAccounts[activeProfile]?.isAdmin;
+        Object.values(userAccounts).forEach(u => {
                 if (u.isBlocked) return;
+                const wrapper = document.createElement('div');
+                wrapper.style.display = 'flex';
+                wrapper.style.flexDirection = 'column';
+                wrapper.style.alignItems = 'center';
+                wrapper.style.gap = '6px';
                 const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'profile-opt-btn' + (u.id === activeProfile ? ' active' : '');
+                btn.className = 'profile-opt-btn';
+                if (u.id === activeProfile) btn.classList.add('active');
+                btn.innerHTML = `
+                        <div class="profile-opt-avatar">${u.avatar || ''}</div>
+                        <div class="profile-opt-name">${u.name}</div>
+                        <div class="profile-opt-sub">${u.sub || ''}</div>
+                `;
                 btn.onclick = () => setProfile(u.id);
-                btn.style.background = '#60a5fa';
-                btn.style.color = '#ffffff';
-                btn.style.border = 'none';
-                btn.style.borderRadius = '8px';
-                btn.style.padding = '8px 12px';
-                btn.style.margin = '4px';
-                btn.style.cursor = 'pointer';
-                btn.textContent = u.name;
-                container.appendChild(btn);
-            });
-        }
+                wrapper.appendChild(btn);
+                if (!u.isAdmin && isAdminViewing) {
+                        const delBtn = document.createElement('button');
+                        delBtn.style.background = 'rgba(239,68,68,0.16)';
+                        delBtn.style.border = '1px solid rgba(239,68,68,0.4)';
+                        delBtn.style.color = '#fca5a5';
+                        delBtn.style.padding = '4px 10px';
+                        delBtn.style.borderRadius = '6px';
+                        delBtn.style.fontSize = '0.75rem';
+                        delBtn.style.cursor = 'pointer';
+                        delBtn.textContent = '🗑️ Excluir';
+                        delBtn.onclick = e => {
+                                e.stopPropagation();
+                                deleteUserAccount(u.id);
+                        };
+                        wrapper.appendChild(delBtn);
+                }
+                container.appendChild(wrapper);
+        });
+}
 
         // 17. Renderizar Lista de Usuários no Modal Admin
         function renderAdminUsersList() {
@@ -3424,17 +3415,32 @@
         }
 
         function deleteUserAccount(userId) {
-            if (confirm('Tem certeza que deseja excluir esta conta? Esta ação não pode ser desfeita.')) {
-                if (!deletedAccountIds.includes(userId)) {
-                    deletedAccountIds.push(userId);
-                }
-                delete userAccounts[userId];
-                saveStoredAccounts(userAccounts, true);
-                renderAdminUsersList();
-                renderAuthUserSelect();
-                renderModalProfiles();
-            }
+        if (!userAccounts[activeProfile]?.isAdmin) {
+                alert('Apenas o administrador pode excluir perfis.');
+                return;
         }
+        const target = userAccounts[userId];
+        if (!target) return;
+        if (userId === 'fabio' || target.isAdmin) {
+                alert('Não é possível excluir uma conta de administrador.');
+                return;
+        }
+        if (!confirm(`Tem certeza que deseja excluir permanentemente o perfil "${target.name}" (${userId})?`)) return;
+        if (!deletedAccountIds.includes(userId)) deletedAccountIds.push(userId);
+        delete userAccounts[userId];
+        if (typeof PROFILES !== 'undefined') delete PROFILES[userId];
+        if (typeof globalCloudState !== 'undefined' && globalCloudState[userId]) {
+                delete globalCloudState[userId];
+                localStorage.setItem('itk_cloud_cache_v4', JSON.stringify(globalCloudState));
+        }
+        if (localStorage.getItem('itk_auth_session_user') === userId) localStorage.removeItem('itk_auth_session_user');
+        saveStoredAccounts(userAccounts, true);
+        if (typeof pushCloudState === 'function') pushCloudState(false);
+        renderAdminUsersList();
+        renderAuthUserSelect();
+        renderModalProfiles();
+        if (activeProfile === userId && typeof setProfile === 'function') setProfile('fabio');
+}
 
         function toggleUserCourseAccess(userId, courseKey, isGranted) {
             const user = userAccounts[userId];
@@ -3605,16 +3611,9 @@
             token: _tkParts.join('')
         };
 
-        let PROFILES = {
-            'fabio': { id: 'fabio', name: 'Fábio', avatar: '👨‍💻', desc: 'Todos os Cursos' },
-            'pais': { id: 'pais', name: 'Pais / Família', avatar: '🏡', desc: 'Área Espanhol' }
-        };
-        // Mesclar perfis salvos
+        let PROFILES = {};
         try {
-            const accs = getStoredAccounts();
-            Object.keys(accs).forEach(k => {
-                PROFILES[k] = { id: accs[k].id, name: accs[k].name, avatar: accs[k].avatar, desc: accs[k].desc || 'Aluno' };
-            });
+            syncProfilesFromAccounts(userAccounts);
         } catch(e) {}
 
         let activeProfile = localStorage.getItem('itk_active_profile_v4') || 'fabio';
@@ -3664,41 +3663,44 @@
 
         // Fusão Segura: Nunca perde dados locais se a nuvem estiver vazia
         function mergeCloudWithLocal(localState, cloudState) {
-            if (!cloudState || typeof cloudState !== 'object') return { merged: localState, hasNewCloudData: false };
-            const merged = JSON.parse(JSON.stringify(localState));
-            let hasNewCloudData = false;
-
-            const allSyncProfiles = Array.from(new Set([...Object.keys(userAccounts), ...Object.keys(localState || {}), ...Object.keys(cloudState || {})]));
-            allSyncProfiles.forEach(prof => {
+        if (!cloudState || typeof cloudState !== 'object') {
+                return { merged: localState, hasNewCloudData: false };
+        }
+        const merged = JSON.parse(JSON.stringify(localState));
+        let hasNewCloudData = false;
+        const allSyncProfiles = Array.from(new Set([
+                ...Object.keys(userAccounts),
+                ...Object.keys(localState || {}),
+                ...Object.keys(cloudState || {})
+        ]));
+        allSyncProfiles.forEach(prof => {
+                if (prof !== 'fabio' && deletedAccountIds.includes(prof)) {
+                        delete merged[prof];
+                        return;
+                }
                 if (!merged[prof]) merged[prof] = {};
                 const cProf = cloudState[prof] || {};
-
                 ['espanhol', 'grego', 'hebraico'].forEach(cKey => {
-                    if (!merged[prof][cKey]) merged[prof][cKey] = { completed: {}, last_lesson: null };
-                    const cCourse = cProf[cKey] || { completed: {} };
-
-                    // União de aulas concluídas
-                    if (cCourse.completed && typeof cCourse.completed === 'object') {
-                        Object.keys(cCourse.completed).forEach(k => {
-                            if (!merged[prof][cKey].completed[k]) {
-                                merged[prof][cKey].completed[k] = cCourse.completed[k];
+                        if (!merged[prof][cKey]) merged[prof][cKey] = { completed: {}, last_lesson: null };
+                        const cCourse = cProf[cKey] || { completed: {} };
+                        if (cCourse.completed && typeof cCourse.completed === 'object') {
+                                Object.keys(cCourse.completed).forEach(k => {
+                                        if (!merged[prof][cKey].completed[k]) {
+                                                merged[prof][cKey].completed[k] = cCourse.completed[k];
+                                                hasNewCloudData = true;
+                                        }
+                                });
+                        }
+                        const cLast = cCourse.last_lesson || {};
+                        const locLast = merged[prof][cKey].last_lesson || {};
+                        if (cLast.updated_at && (!locLast.updated_at || cLast.updated_at > locLast.updated_at)) {
+                                merged[prof][cKey].last_lesson = cLast;
                                 hasNewCloudData = true;
-                            }
-                        });
-                    }
-
-                    // Última aula assistida: mantém a mais recente pelo timestamp
-                    const locLast = merged[prof][cKey].last_lesson;
-                    const cLast = cCourse.last_lesson;
-                    if (cLast && (!locLast || (cLast.updated_at || 0) > (locLast.updated_at || 0))) {
-                        merged[prof][cKey].last_lesson = cLast;
-                        hasNewCloudData = true;
-                    }
+                        }
                 });
-            });
-
-            return { merged, hasNewCloudData };
-        }
+        });
+        return { merged, hasNewCloudData };
+}
 
 function mergeCloudAccounts(cloudPayload) {
                 if (!cloudPayload || typeof cloudPayload !== 'object') return false;
